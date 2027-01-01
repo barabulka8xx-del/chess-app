@@ -7,6 +7,9 @@ var preview_player: AudioStreamPlayer
 var native_synth: Object
 
 func _ready() -> void:
+	var extension_path := "res://native/audio/chessfunk_audio.gdextension"
+	if ResourceLoader.exists(extension_path) and not GDExtensionManager.is_extension_loaded(extension_path):
+		GDExtensionManager.load_extension(extension_path)
 	player = AudioStreamPlayer.new()
 	add_child(player)
 	preview_player = AudioStreamPlayer.new()
