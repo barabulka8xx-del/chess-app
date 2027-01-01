@@ -57,9 +57,9 @@ jobs:
             native/audio/godot-cpp
             native/audio/build-android
             native/audio/build-linux
-          key: \${{ runner.os }}-godot-4.3-godot-cpp-\${{ hashFiles('native/audio/CMakeLists.txt', 'native/audio/**/*.cpp', 'native/audio/**/*.h') }}
+          key: ${{ runner.os }}-godot-4.3-godot-cpp-${{ hashFiles('native/audio/CMakeLists.txt', 'native/audio/**/*.cpp', 'native/audio/**/*.h') }}
           restore-keys: |
-            \${{ runner.os }}-godot-4.3-godot-cpp-
+            ${{ runner.os }}-godot-4.3-godot-cpp-
       - name: Build native PhonkSynth for Android ARM64
         shell: bash
         run: |
@@ -141,11 +141,11 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          trap 'status=$?; echo "::error::Android APK export failed at line \${LINENO}: \${BASH_COMMAND} (exit \${status})"; exit "$status"' ERR
+          trap 'status=$?; echo "::error::Android APK export failed at line ${LINENO}: ${BASH_COMMAND} (exit ${status})"; exit "$status"' ERR
           mkdir -p build "$HOME/.config/godot"
           cp "$HOME/.android/debug.keystore" build/debug.keystore
-          export ANDROID_SDK_ROOT="\${ANDROID_HOME:-\${ANDROID_SDK_ROOT:?Android SDK path is missing}}"
-          export JAVA_HOME="\${JAVA_HOME:?Java SDK path is missing}"
+          export ANDROID_SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK path is missing}}"
+          export JAVA_HOME="${JAVA_HOME:?Java SDK path is missing}"
           GODOT_VERSION_OUTPUT="$("$GODOT_BIN" --headless --version | head -n 1)"
           GODOT_MINOR="$(printf '%s' "$GODOT_VERSION_OUTPUT" | sed -nE 's/^4\.([0-9]+).*/4.\1/p')"
           [ -n "$GODOT_MINOR" ] || { echo "::error::Cannot determine Godot 4.x minor version: $GODOT_VERSION_OUTPUT"; exit 1; }
@@ -161,7 +161,7 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
           if [ "$GODOT_MINOR" != "4.3" ]; then
-            cp "$SETTINGS_FILE" "$HOME/.config/godot/editor_settings-\${GODOT_MINOR}.tres"
+            cp "$SETTINGS_FILE" "$HOME/.config/godot/editor_settings-${GODOT_MINOR}.tres"
           fi
           sed -i \\
             -e "s|^keystore/debug=.*|keystore/debug=\\\"build/debug.keystore\\\"|" \\
