@@ -50,6 +50,16 @@ jobs:
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313"
 
+      - name: Cache godot-cpp and native build directories
+        uses: actions/cache@v4
+        with:
+          path: |
+            native/audio/godot-cpp
+            native/audio/build-android
+            native/audio/build-linux
+          key: \${{ runner.os }}-godot-4.3-godot-cpp-\${{ hashFiles('native/audio/CMakeLists.txt', 'native/audio/**/*.cpp', 'native/audio/**/*.h') }}
+          restore-keys: |
+            \${{ runner.os }}-godot-4.3-godot-cpp-
       - name: Build native PhonkSynth for Android ARM64
         shell: bash
         run: |
@@ -64,7 +74,10 @@ jobs:
             find "$ANDROID_HOME/ndk" -maxdepth 4 -name android.toolchain.cmake -print || true
             exit 1
           fi
-          git clone --depth 1 --branch godot-4.3-stable https://github.com/godotengine/godot-cpp.git native/audio/godot-cpp
+          if [ ! -d native/audio/godot-cpp/.git ]; then
+            rm -rf native/audio/godot-cpp
+            git clone --depth 1 --branch godot-4.3-stable https://github.com/godotengine/godot-cpp.git native/audio/godot-cpp
+          fi
           cmake -S native/audio -B native/audio/build-android \
             -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
             -DANDROID_NDK="$ANDROID_NDK_ROOT" \
@@ -125,12 +138,44 @@ jobs:
           fi
 
       - name: Export debug APK (ARM64)
+        shell: bash
         run: |
-          mkdir -p build
-          sed -i "s|^keystore/debug=.*|keystore/debug=\"$HOME/.android/debug.keystore\"|" export_presets.cfg
+          set -Eeuo pipefail
+          trap 'status=$?; echo "::error::Android APK export failed at line \${LINENO}: \${BASH_COMMAND} (exit \${status})"; exit "$status"' ERR
+          mkdir -p build "$HOME/.config/godot"
+          cp "$HOME/.android/debug.keystore" build/debug.keystore
+          export ANDROID_SDK_ROOT="\${ANDROID_HOME:-\${ANDROID_SDK_ROOT:?Android SDK path is missing}}"
+          export JAVA_HOME="\${JAVA_HOME:?Java SDK path is missing}"
+          GODOT_VERSION_OUTPUT="$("$GODOT_BIN" --headless --version | head -n 1)"
+          GODOT_MINOR="$(printf '%s' "$GODOT_VERSION_OUTPUT" | sed -nE 's/^4\.([0-9]+).*/4.\1/p')"
+          [ -n "$GODOT_MINOR" ] || { echo "::error::Cannot determine Godot 4.x minor version: $GODOT_VERSION_OUTPUT"; exit 1; }
+          SETTINGS_FILE="$HOME/.config/godot/editor_settings-4.3.tres"
+          cat > "$SETTINGS_FILE" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          if [ "$GODOT_MINOR" != "4.3" ]; then
+            cp "$SETTINGS_FILE" "$HOME/.config/godot/editor_settings-\${GODOT_MINOR}.tres"
+          fi
+          sed -i \\
+            -e "s|^keystore/debug=.*|keystore/debug=\\\"build/debug.keystore\\\"|" \\
+            -e 's|^keystore/debug_user=.*|keystore/debug_user="androiddebugkey"|' \\
+            -e 's|^keystore/debug_password=.*|keystore/debug_password="android"|' \\
+            export_presets.cfg
+          grep -F 'architectures/arm64-v8a=true' export_presets.cfg
+          grep -F 'permissions/internet=false' export_presets.cfg
+          grep -F 'keystore/debug="build/debug.keystore"' export_presets.cfg
+          grep -F 'keystore/debug_user="androiddebugkey"' export_presets.cfg
+          grep -F 'keystore/debug_password="android"' export_presets.cfg
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/23.2.8568313"
           "$GODOT_BIN" --headless --path . --export-debug "Android" build/ChessFunk-debug.apk
-
+          test -s build/ChessFunk-debug.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
