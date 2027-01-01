@@ -53,18 +53,30 @@ jobs:
       - name: Build native PhonkSynth for Android ARM64
         shell: bash
         run: |
-          set -euo pipefail
+          set -Eeuo pipefail
+          trap 'status=$?; echo "::error::Native PhonkSynth build failed at line ${LINENO}: ${BASH_COMMAND} (exit ${status})"; exit "$status"' ERR
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/23.2.8568313"
+          export ANDROID_NDK_HOME="$ANDROID_NDK_ROOT"
+          export ANDROID_NDK="$ANDROID_NDK_ROOT"
+          TOOLCHAIN="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake"
+          if [ ! -f "$TOOLCHAIN" ]; then
+            echo "::error::Android NDK toolchain not found: $TOOLCHAIN"
+            find "$ANDROID_HOME/ndk" -maxdepth 4 -name android.toolchain.cmake -print || true
+            exit 1
+          fi
           git clone --depth 1 --branch godot-4.3-stable https://github.com/godotengine/godot-cpp.git native/audio/godot-cpp
           cmake -S native/audio -B native/audio/build-android \
-            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake" \
+            -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
+            -DANDROID_NDK="$ANDROID_NDK_ROOT" \
+            -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
             -DANDROID_ABI=arm64-v8a \
             -DANDROID_PLATFORM=android-24 \
             -DCMAKE_BUILD_TYPE=Release
           cmake --build native/audio/build-android --config Release -j2
           mkdir -p native/audio/bin/android
+          test -s native/audio/build-android/libchessfunk_audio.so
           cp native/audio/build-android/libchessfunk_audio.so native/audio/bin/android/
-
+          file native/audio/bin/android/libchessfunk_audio.so
       - name: Download Godot 4.3 and export templates
         shell: bash
         run: |

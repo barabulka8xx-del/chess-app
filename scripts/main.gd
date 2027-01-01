@@ -3,7 +3,8 @@ extends Control
 const Core = preload("res://scripts/core/chess_core.gd")
 const AudioMgr = preload("res://scripts/audio/phonk_manager.gd")
 const TRACKS = ["Lua na Praça", "Направление", "Uranium", "Perigosa", "Rebola", "Райя", "Зора", "Mysterious Game"]
-const GLYPHS = {"wK":"♔","wQ":"♕","wR":"♖","wB":"♗","wN":"♘","wP":"♙","bK":"♚","bQ":"♛","bR":"♜","bB":"♝","bN":"♞","bP":"♟"}
+const PIECE_CODES := ["wP","wN","wB","wR","wQ","wK","bP","bN","bB","bR","bQ","bK"]
+const MASTERY_PIECES := ["wP","wN","wB","wR","wQ","wK"]
 const PALETTES = [
 	["#5b203a","#d9b99b","#ef345b"], ["#16336b","#a8dfff","#39c9ff"],
 	["#1e4938","#dce9c2","#a8ff1e"], ["#512018","#f3b15d","#ff7040"],
@@ -42,6 +43,10 @@ var vs_mode := "ЛОКАЛЬНАЯ ПАРТИЯ"
 var edit_time := 0.0
 var edit_text := ""
 var edit_color := Color.WHITE
+var edit_elapsed := 0.0
+var edit_attacker := "wN"
+var edit_victim := "bP"
+var sprite_cache: Dictionary = {}
 var turn_track := -1
 var arena_bg: ColorRect
 var hype_fx: ColorRect
@@ -92,6 +97,7 @@ func _process(delta: float) -> void:
 			_play_turn_track()
 	if edit_time > 0.0:
 		edit_time -= delta
+		edit_elapsed += delta
 		if edit_time <= 0.0 and edit_fx != null: edit_fx.visible = false
 	queue_redraw()
 
@@ -135,12 +141,11 @@ func _title(s: Vector2) -> void:
 	_text(Vector2(58,s.y*0.36),"ФОНК",66,Color.WHITE)
 	_text(Vector2(58,s.y*0.47),"ШАХМАТЫ",66,Color("#a8ff1e"))
 	_text(Vector2(64,s.y*0.55),"CHESS  /  PHONK  /  OFFLINE",16,Color("#aaa7c6"))
-	_text(center+Vector2(-105,65),"♞",190,Color("#090812"))
-	_text(center+Vector2(-111,58),"♞",184,Color("#f5f2ff"))
-	draw_circle(center+Vector2(2,-35),5,Color("#ff294f"))
-	draw_line(center+Vector2(-5,-35),center+Vector2(9,-35),Color("#ff294f"),2.0)
-	_text(center+Vector2(80,-72),"♜",72,Color("#343044"))
-	_text(center+Vector2(122,105),"♟",54,Color("#d4d0e7"))
+	_draw_piece("wN",Rect2(center+Vector2(-116,-92),Vector2(176,176)))
+	_draw_piece("bR",Rect2(center+Vector2(46,-102),Vector2(82,82)),0.10)
+	_draw_piece("wP",Rect2(center+Vector2(110,54),Vector2(66,66)),-0.14)
+	draw_circle(center+Vector2(-53,-52),5,Color("#ff294f"))
+	draw_line(center+Vector2(-60,-52),center+Vector2(-46,-52),Color("#ff294f"),2.0)
 	_btn(Rect2(64,s.y*0.69,290,64),"ИГРАТЬ  »","go_lobby",true)
 
 func _lobby(s: Vector2) -> void:
@@ -179,8 +184,8 @@ func _vs(s: Vector2) -> void:
 		var y := float(i)*120.0-80.0
 		draw_line(Vector2(s.x*0.5-100,y),Vector2(s.x*0.5+100,y+150),Color("#e8ddff",0.14),3.0)
 	draw_line(Vector2(s.x*0.5-4,0),Vector2(s.x*0.5+4,s.y),Color("#d8caff",0.9),3.0)
-	_text(Vector2(s.x*0.18,s.y*0.43),"♔",110,Color("#a9dfff"))
-	_text(Vector2(s.x*0.72,s.y*0.43),"♚",110,Color("#ff9aab"))
+	_draw_piece("wK",Rect2(Vector2(s.x*0.18-48,s.y*0.43-78),Vector2(96,96)))
+	_draw_piece("bK",Rect2(Vector2(s.x*0.72-48,s.y*0.43-78),Vector2(96,96)))
 	_text(Vector2(s.x*0.12,s.y*0.65),"ИГРОК",23,Color.WHITE)
 	_text(Vector2(s.x*0.68,s.y*0.65),("Игрок 2" if not bot else difficulty+" bot"),23,Color.WHITE)
 	_text(Vector2(s.x*0.43,s.y*0.52),"ПРОТИВ",26,Color("#e6dbff"))
@@ -206,7 +211,9 @@ func _game(s: Vector2) -> void:
 	if threats: _draw_threat_legend()
 	if notice!="" or edit_time>0.0:
 		draw_rect(Rect2(Vector2.ZERO,s),Color(0.03,0.02,0.08,0.67))
-		_text(s*0.5+Vector2(-190,12),notice if notice!="" else edit_text,36,edit_color)
+		if edit_time>0.0:
+			_draw_edit_scene(s)
+		_text(s*0.5+Vector2(-190,s.y*0.80),notice if notice!="" else edit_text,30,edit_color)
 
 func _board(r: Rect2, interactive: bool) -> void:
 	var cell := r.size.x/8.0
@@ -223,11 +230,7 @@ func _board(r: Rect2, interactive: bool) -> void:
 				draw_rect(rect,Color("#ff8b32",0.34))
 			var piece := game.piece_at(p)
 			if piece!="":
-				var glyph: String = GLYPHS[piece]
-				var color := Color("#f5f3ff") if piece[0]=="w" else Color("#353341")
-				_text(rect.position+Vector2(cell*0.10,cell*0.82)+Vector2(2,3),glyph,int(cell*0.72),Color("#080711",0.8))
-				_text(rect.position+Vector2(cell*0.08,cell*0.78),glyph,int(cell*0.68),color)
-				draw_arc(rect.get_center()+Vector2(0,cell*0.04),cell*0.27,0,TAU,32,Color(1,1,1,0.18),1.4)
+				_draw_piece(piece,Rect2(rect.position+Vector2(cell*0.08,cell*0.06),Vector2.ONE*(cell*0.84)))
 
 func _square_threatened(p: Vector2i) -> bool:
 	var piece := game.piece_at(p)
@@ -253,6 +256,17 @@ func _captured_rows(s: Vector2) -> void:
 			else: black_taken+=1
 	_text(Vector2(board_rect.position.x,board_rect.position.y-28),"ВЗЯТО: "+str(black_taken),11,Color("#c9c5d9"))
 	_text(Vector2(board_rect.position.x,board_rect.end.y+16),"ВЗЯТО: "+str(white_taken),11,Color("#c9c5d9"))
+	var top_x := board_rect.position.x+104.0
+	var bottom_x := board_rect.position.x+104.0
+	for h in game.history:
+		if h.captured != "":
+			var icon_size := Vector2(23,23)
+			if h.piece[0]=="w":
+				_draw_piece(h.captured,Rect2(Vector2(top_x,board_rect.position.y-35),icon_size))
+				top_x += 24.0
+			else:
+				_draw_piece(h.captured,Rect2(Vector2(bottom_x,board_rect.end.y+1),icon_size))
+				bottom_x += 24.0
 
 func _track_plate(r: Rect2,index: int,side_name: String) -> void:
 	draw_rect(r,Color("#211e3b"),true,10)
@@ -287,7 +301,10 @@ func _inventory(s: Vector2) -> void:
 			var x := s.x*0.16+float(i%4)*142
 			var y := s.y*0.41+float(i/4)*105
 			draw_rect(Rect2(x,y,128,91),Color("#292442"),true,10)
-			_text(Vector2(x+12,y+42),["✦","▦","♟","✧"][["Доски","Фигуры","Ауры","Доски"].find(inventory_tab)],26,Color(PALETTES[i][2]))
+			if inventory_tab=="Фигуры":
+				_draw_piece(PIECE_CODES[i%PIECE_CODES.size()],Rect2(Vector2(x+39,y+5),Vector2(50,50)))
+			else:
+				_text(Vector2(x+12,y+42),["✦","▦","✧","✦"][i%4],26,Color(PALETTES[i][2]))
 			_text(Vector2(x+8,y+78),inventory_tab+" "+str(i+1),11,Color.WHITE)
 	var px := s.x*0.75
 	draw_rect(Rect2(px,s.y*0.34,s.x*0.20,s.y*0.44),Color("#211e3b"),true,14)
@@ -306,6 +323,7 @@ func _mastery(s: Vector2) -> void:
 		var y := s.y*0.32+float(i/3)*s.y*0.25
 		var w := s.x*0.215
 		draw_rect(Rect2(x,y,w,s.y*0.19),Color("#292442"),true,12)
+		_draw_piece(MASTERY_PIECES[i],Rect2(Vector2(x+w-62,y+10),Vector2(48,48)))
 		_text(Vector2(x+15,y+34),MASTERY_NAMES[i],17,Color.WHITE)
 		var value := int(stats[MASTERY_EVENTS[i]])
 		_text(Vector2(x+15,y+60),str(mini(value,MASTERY_GOALS[i]))+" / "+str(MASTERY_GOALS[i]),12,Color("#b6ff2e"))
@@ -439,7 +457,7 @@ func _move_click(p: Vector2i) -> void:
 				elif result.check:
 					_show_edit("ШАХ!",Color("#ff9b55"))
 				elif result.captured!="":
-					_show_edit("ВЗЯТИЕ!",Color("#b6ff2e"))
+					_show_edit("ВЗЯТИЕ!",Color("#b6ff2e"),moving,result.captured)
 				elif result.get("event","")!="":
 					_show_edit(str(result.event),Color("#d5a0ff"))
 				elif result.special=="promotion":
@@ -482,9 +500,12 @@ func _register_move_events(moving: String,result: Dictionary) -> void:
 	if result.mate:
 		_show_edit("МАТ  ·  КОРОНА",Color("#ffd36b"))
 
-func _show_edit(text_value: String,color: Color) -> void:
+func _show_edit(text_value: String,color: Color,attacker: String="wN",victim: String="bP") -> void:
 	edit_text=text_value
 	edit_color=color
+	edit_attacker=attacker if attacker!="" else "wN"
+	edit_victim=victim if victim!="" else "bP"
+	edit_elapsed=0.0
 	edit_time=1.15
 	if edit_fx != null: edit_fx.visible = true
 	notice=text_value
@@ -514,6 +535,7 @@ func _bot_move() -> void:
 		audio.play_drop(black_track if bot_side=="b" else white_track)
 		if result.mate: _show_edit("БОТ: МАТ",Color("#ffd36b"))
 		elif result.check: _show_edit("БОТ: ШАХ",Color("#ff9b55"))
+		elif result.captured!="": _show_edit("БОТ: ВЗЯТИЕ",Color("#b6ff2e"),best_piece_before(best.from),result.captured)
 		elif result.get("event","")!="": _show_edit(str(result.event),Color("#d5a0ff"))
 		_play_turn_track()
 
@@ -559,3 +581,41 @@ func _sync_arena_shader() -> void:
 		var material := ShaderMaterial.new()
 		material.shader = shader_resource
 		arena_bg.material = material
+
+
+func _piece_texture(code: String) -> Texture2D:
+	if sprite_cache.has(code):
+		return sprite_cache[code] as Texture2D
+	var path := "res://assets/pieces/" + code + ".svg"
+	var texture := load(path) as Texture2D
+	if texture != null:
+		sprite_cache[code] = texture
+	return texture
+
+func _draw_piece(code: String, rect: Rect2, rotation: float=0.0) -> void:
+	var texture := _piece_texture(code)
+	if texture == null:
+		return
+	draw_set_transform(rect.get_center(),rotation,Vector2(rect.size.x/128.0,rect.size.y/128.0))
+	draw_texture(texture,Vector2(-64,-64))
+	draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE)
+
+func _draw_edit_scene(s: Vector2) -> void:
+	var progress := clampf(1.0-edit_time/1.15,0.0,1.0)
+	var impact := sin(progress*PI)
+	var center := Vector2(s.x*0.5,s.y*0.43)
+	var attacker_pos := center+Vector2(lerpf(-s.x*0.27,-18.0,progress),sin(progress*PI*2.0)*22.0)
+	var victim_pos := center+Vector2(lerpf(s.x*0.25,28.0,progress),sin(progress*PI*2.0+0.8)*16.0)
+	var attacker_size := Vector2(minf(154.0,s.y*0.28),minf(154.0,s.y*0.28))
+	var victim_size := attacker_size*0.86
+	var spin := (1.0-progress)*0.30
+	_draw_piece(edit_attacker,Rect2(attacker_pos-attacker_size*0.5,attacker_size),spin)
+	_draw_piece(edit_victim,Rect2(victim_pos-victim_size*0.5,victim_size),-spin*1.8)
+	for i in range(18):
+		var seed := float(i)*2.399
+		var distance := 18.0+progress*115.0+fposmod(float(i*13),17.0)
+		var p := center+Vector2(cos(seed),sin(seed))*distance
+		draw_circle(p,maxf(1.2,4.0*(1.0-progress)),Color("#ffd36b",1.0-progress*0.55))
+		if i%3==0:
+			draw_line(p,p+Vector2(cos(seed+0.7),sin(seed+0.7))*12.0,Color("#ff6a9a",1.0-progress),2.0)
+	draw_circle(center,22.0+impact*24.0,Color("#f6dcff",0.20+impact*0.32))
