@@ -163,11 +163,28 @@ jobs:
           if [ "$GODOT_MINOR" != "4.3" ]; then
             cp "$SETTINGS_FILE" "$HOME/.config/godot/editor_settings-${GODOT_MINOR}.tres"
           fi
-          sed -i \\
-            -e "s|^keystore/debug=.*|keystore/debug=\\\"build/debug.keystore\\\"|" \\
-            -e 's|^keystore/debug_user=.*|keystore/debug_user="androiddebugkey"|' \\
-            -e 's|^keystore/debug_password=.*|keystore/debug_password="android"|' \\
-            export_presets.cfg
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("export_presets.cfg")
+          content = path.read_text(encoding="utf-8")
+          replacements = {
+              "keystore/debug": "build/debug.keystore",
+              "keystore/debug_user": "androiddebugkey",
+              "keystore/debug_password": "android",
+          }
+          for key, value in replacements.items():
+              pattern = rf"(?m)^{re.escape(key)}=.*$"
+              content, count = re.subn(
+                  pattern,
+                  lambda match, key=key, value=value: f'{key}="{value}"',
+                  content,
+              )
+              if count != 1:
+                  raise SystemExit(f"Expected exactly one {key} entry, found {count}")
+          path.write_text(content, encoding="utf-8")
+          PY
           grep -F 'architectures/arm64-v8a=true' export_presets.cfg
           grep -F 'permissions/internet=false' export_presets.cfg
           grep -F 'keystore/debug="build/debug.keystore"' export_presets.cfg
