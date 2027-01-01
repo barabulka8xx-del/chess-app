@@ -1,7 +1,0 @@
-[configuration]
-entry_symbol = "chessfunk_library_init"
-compatibility_minimum = "4.3"
-
-[libraries]
-linux.debug.x86_64 = "res://bin/linux/libchessfunk_audio.so"
-android.debug.arm64 = "res://bin/android/libchessfunk_audio.so"

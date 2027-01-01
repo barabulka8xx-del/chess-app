@@ -52,7 +52,7 @@ func synthesize(index: int, seconds: float, drop_only := false) -> AudioStreamWA
 	bytes.resize(count * 2)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9281 + index * 171
-	var base := [48.0,42.0,39.0,52.0,46.0,44.0,36.0,50.0][posmod(index,8)]
+	var base: float = [48.0,42.0,39.0,52.0,46.0,44.0,36.0,50.0][posmod(index,8)]
 	for i in range(count):
 		var t := float(i) / float(rate)
 		var beat := fposmod(t * 2.0, 1.0)

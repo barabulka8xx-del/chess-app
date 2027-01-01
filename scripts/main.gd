@@ -117,7 +117,7 @@ func _draw() -> void:
 		"mastery": _mastery(s)
 
 func _draw_backdrop(s: Vector2) -> void:
-	var palette := PALETTES[track]
+	var palette: Array = PALETTES[track]
 	for i in range(18):
 		var x := fposmod(float(i)*157.0 + float(Time.get_ticks_msec())*0.009,s.x+240.0)-120.0
 		draw_line(Vector2(x,0),Vector2(x-300,s.y),Color(palette[0],0.16),2.0)
@@ -221,7 +221,7 @@ func _board(r: Rect2, interactive: bool) -> void:
 		for x in range(8):
 			var p := Vector2i(x,y)
 			var rect := Rect2(r.position+Vector2(x,y)*cell,Vector2.ONE*cell)
-			var palette := PALETTES[track]
+			var palette: Array = PALETTES[track]
 			var light := Color(palette[1]) if (x+y)%2==0 else Color(palette[0])
 			draw_rect(rect,light)
 			if interactive and selected==p: draw_rect(rect,Color("#a8ff1e",0.48))

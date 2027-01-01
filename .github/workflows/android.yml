@@ -98,14 +98,21 @@ jobs:
           keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Import and validate project
+        shell: bash
         run: |
-          "$GODOT_BIN" --headless --editor --path . --import
-          "$GODOT_BIN" --headless --path . --quit
+          set -euo pipefail
+          LOG_FILE="$(mktemp)"
+          "$GODOT_BIN" --headless --editor --path . --import 2>&1 | tee "$LOG_FILE"
+          "$GODOT_BIN" --headless --path . --quit 2>&1 | tee -a "$LOG_FILE"
+          if grep -E "SCRIPT ERROR:|Parse Error:|ERROR:" "$LOG_FILE"; then
+            echo "::error::Godot project validation reported script or resource errors"
+            exit 1
+          fi
 
       - name: Export debug APK (ARM64)
         run: |
           mkdir -p build
-          sed -i "s|keystore/debug=.*|keystore/debug=$HOME/.android/debug.keystore|" export_presets.cfg
+          sed -i "s|^keystore/debug=.*|keystore/debug=\"$HOME/.android/debug.keystore\"|" export_presets.cfg
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/23.2.8568313"
           "$GODOT_BIN" --headless --path . --export-debug "Android" build/ChessFunk-debug.apk
 
