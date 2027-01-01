@@ -236,20 +236,31 @@ jobs:
           grep -F 'keystore/debug_user="androiddebugkey"' export_presets.cfg
           grep -F 'keystore/debug_password="android"' export_presets.cfg
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/23.2.8568313"
+          export GODOT_SILENCE_ROOT_WARNING=1
+
+          # Force Godot to initialize and load the generated EditorSettings before export.
           set +e
-          "$GODOT_BIN" --headless --verbose --path . --export-debug "Android" build/ChessFunk-debug.apk > /tmp/godot_export.log 2>&1
-          EXPORT_STATUS=$?
+          "$GODOT_BIN" --headless --editor --verbose --path . --quit 2>&1 | tee /tmp/godot_editor_init.log
+          INIT_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$INIT_STATUS" -ne 0 ]; then
+            echo "::error::Godot editor initialization failed:"
+            while IFS= read -r line; do echo "::error::$line"; done < /tmp/godot_editor_init.log
+            exit "$INIT_STATUS"
+          fi
+          echo "Loaded Android editor settings:"
+          grep -E 'export/android/(android_sdk_path|java_sdk_path|debug_keystore|debug_keystore_user|debug_keystore_pass)' "$GODOT_CONFIG_DIR"/editor_settings-4.*.tres || true
+          grep -F 'export/android/android_sdk_path' "$GODOT_CONFIG_DIR/editor_settings-$GODOT_MINOR.tres"
+          grep -F 'export/android/java_sdk_path' "$GODOT_CONFIG_DIR/editor_settings-$GODOT_MINOR.tres"
+
+          # tee keeps Godot's actual diagnostic output visible in the Actions log.
+          set +e
+          "$GODOT_BIN" --headless --verbose --path . --export-debug "Android" build/ChessFunk-debug.apk 2>&1 | tee /tmp/godot_export.log
+          EXPORT_STATUS=${PIPESTATUS[0]}
           set -e
           if [ "$EXPORT_STATUS" -ne 0 ]; then
-            if grep -qi "configuration errors" /tmp/godot_export.log; then
-              while IFS= read -r line; do
-                echo "::error::$line"
-              done < <(grep -ni -C 12 "configuration errors" /tmp/godot_export.log)
-            else
-              while IFS= read -r line; do
-                echo "::error::$line"
-              done < <(tail -n 80 /tmp/godot_export.log)
-            fi
+            echo "::error::Godot export returned $EXPORT_STATUS. Full export log follows:"
+            while IFS= read -r line; do echo "::error::$line"; done < /tmp/godot_export.log
             exit "$EXPORT_STATUS"
           fi
           test -s build/ChessFunk-debug.apk
