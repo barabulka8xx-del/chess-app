@@ -1,0 +1,8 @@
+.godot/
+build/
+*.apk
+*.aab
+*.keystore
+native/audio/godot-cpp/
+native/audio/build-*/
+native/audio/bin/
