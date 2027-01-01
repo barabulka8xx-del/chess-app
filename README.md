@@ -1,33 +1,43 @@
-# Фонк Шахматы — Godot 4
+# Фонк Шахматы — Godot 4.3+
 
-Автономный 2D-проект под Android в альбомной ориентации. Godot 4, Compatibility renderer, GDScript. Без сервера, аккаунтов, рекламы и разрешения INTERNET.
+Автономная 2D-шахматная игра под Android (Landscape, Compatibility renderer, ARM64).
+Проект не использует серверы, аккаунты, интернет, рекламу, донат или внутриигровую валюту.
+Главная сцена: `scenes/main.tscn`.
 
-## Запуск
-Откройте папку проекта в Godot 4.3+ Standard и запустите F6/F5. Главная сцена: res://scenes/main.tscn.
+## Реализовано в проекте
 
-## Реализованная основа
-- Тёмно-индиговый интерфейс и лаймовые акценты.
-- Титульный экран, лобби, локальная доска 8×8, выбор бота, инвентарь и мастерства.
-- Шахматное ядро с легальными ходами, шахом, матом, патом, рокировкой, en passant и превращением.
-- Локальный бот трёх уровней.
-- Восемь процедурных аудиопресетов на GDScript, без внешних аудиофайлов.
-- Сохранение в user://save.json.
-- 2D arena/piece shaders.
+- Титульный экран с шахматной сеткой, вихрем и конём.
+- Лобби в три зоны: навигация, доска-превью с треками сторон, локальная игра и бот.
+- Настройка бота: сторона, Easy / Medium / Hard, подсветка фигур под атакой.
+- VS-заставка перед матчем.
+- Игровая доска 8×8, выделение легальных ходов, взятия, шах и мат, превращение, рокировка и en passant.
+- Hype meter и переключатель ускорения 1.5×.
+- Инвентарь с восемью бесплатными музыкальными пресетами, вкладками досок/фигур/аур и выбором трека для каждой стороны.
+- Мастерства и сохранение прогресса в `user://save.json`.
+- Процедурная музыка 120 BPM: кик, насыщенный 808-бас, ковбелл и хай-хэты.
+- GDScript-синтезатор работает как резерв, если C++ GDExtension не собрана.
+- Шейдеры арен: затмение, кристаллический тоннель, галактика; шейдеры Hype, вихря и ауры.
 
-## Структура
-```
-project.godot
-scenes/main.tscn
-scripts/main.gd
-scripts/core/chess_core.gd
-scripts/audio/phonk_manager.gd
-shaders/arena_flow.gdshader
-shaders/piece_aura.gdshader
-native/audio/...
-```
+## Запуск в редакторе
 
-## Android Debug APK
-Установить export templates Godot, Android SDK, JDK 17 и NDK. В Editor Settings → Export → Android указать пути. Создать Android preset, включить ARM64-v8a, Debug, оставить все permissions выключенными. Экспортировать APK.
+1. Установить Godot 4.3+ Standard.
+2. Открыть папку репозитория как проект Godot.
+3. Запустить `scenes/main.tscn` клавишей F6 или весь проект клавишей F5.
 
-## C++ GDExtension
-C++ аудиомодуль — дополнительный этап; проект запускается без него благодаря GDScript-синтезатору. Сборка требует godot-cpp той же версии Godot, CMake и Android NDK. См. native/audio/CMakeLists.txt.
+## Android ARM64 Debug APK
+
+В репозитории настроен GitHub Actions workflow: `.github/workflows/android.yml`.
+Каждый push в `master` запускает проверку проекта и экспорт APK.
+
+Локальный экспорт:
+1. Установить JDK 17, Android SDK, Android NDK и Godot 4.3 export templates.
+2. В Godot открыть Editor Settings → Export → Android и указать пути к SDK/JDK.
+3. Открыть Project → Export, выбрать preset `Android` (ARM64-v8a включён, остальные ABI выключены).
+4. Экспортировать Debug APK в `build/ChessFunk-debug.apk`.
+
+В CI создаётся временный debug keystore. APK после успешного workflow доступен в Actions → Artifacts под именем `ChessFunk-Android-ARM64`.
+
+## Нативный C++ звук
+
+C++ GDExtension — опциональное ускорение генерации аудио. Без неё проект автоматически использует GDScript fallback.
+Полная инструкция по сборке Linux и Android ARM64: [native/audio/README.md](native/audio/README.md).
