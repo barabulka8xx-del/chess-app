@@ -1,16 +1,29 @@
 extends Control
+
 const Core = preload("res://scripts/core/chess_core.gd")
 const AudioMgr = preload("res://scripts/audio/phonk_manager.gd")
-const TRACKS = ["Lua na Praça","Направление","Uranium","Perigosa","Rebola","Райя","Зора","Mysterious Game"]
+const TRACKS = ["Lua na Praça", "Направление", "Uranium", "Perigosa", "Rebola", "Райя", "Зора", "Mysterious Game"]
 const GLYPHS = {"wK":"♔","wQ":"♕","wR":"♖","wB":"♗","wN":"♘","wP":"♙","bK":"♚","bQ":"♛","bR":"♜","bB":"♝","bN":"♞","bP":"♟"}
-const PALETTES = [ ["#5b203a","#d9b99b"], ["#16336b","#a8dfff"], ["#1e4938","#dce9c2"], ["#512018","#f3b15d"], ["#35134d","#e5a6ff"], ["#3b2b68","#d8ceff"], ["#12434a","#a9f2dc"], ["#1b1932","#d8d5ef"] ]
+const PALETTES = [
+	["#5b203a","#d9b99b","#ef345b"], ["#16336b","#a8dfff","#39c9ff"],
+	["#1e4938","#dce9c2","#a8ff1e"], ["#512018","#f3b15d","#ff7040"],
+	["#35134d","#e5a6ff","#d45bff"], ["#3b2b68","#d8ceff","#a58aff"],
+	["#12434a","#a9f2dc","#37e4c0"], ["#1b1932","#d8d5ef","#e6a6ff"]
+]
+const MASTERY_NAMES = ["ПЕШКА","РЫЦАРЬ","ЕПИСКОП","ЛАДЬЯ","КОРОЛЕВА","КОРОЛЬ"]
+const MASTERY_GOALS = [8,2,6,1,8,3]
+const MASTERY_EVENTS = ["captures_pawn","forks","captures_bishop","rook_sacrifice","checks_queen","captures_king"]
+
 var game = Core.new()
 var audio: Node
 var screen := "title"
 var selected := Vector2i(-1,-1)
 var moves: Array[Vector2i] = []
 var track := 0
+var white_track := 0
+var black_track := 2
 var hype := 0.0
+var hype_boost := false
 var bot := false
 var bot_side := "b"
 var difficulty := "Medium"
@@ -19,194 +32,476 @@ var notice := ""
 var notice_time := 0.0
 var board_rect := Rect2()
 var mastery := {"P":0,"N":0,"B":0,"R":0,"Q":0,"K":0}
+var stats := {"captures_pawn":0,"forks":0,"captures_bishop":0,"rook_sacrifice":0,"checks_queen":0,"captures_king":0}
 var buttons: Array[Dictionary] = []
+var inventory_tab := "Фонк"
+var inventory_filter := "Все"
+var inventory_selected := 0
+var vs_time := 0.0
+var vs_mode := "ЛОКАЛЬНАЯ ПАРТИЯ"
+var edit_time := 0.0
+var edit_text := ""
+var edit_color := Color.WHITE
+var turn_track := -1
 
-func _ready():
-	audio=AudioMgr.new(); add_child(audio)
+func _ready() -> void:
+	game.reset()
+	audio = AudioMgr.new()
+	add_child(audio)
 	_load()
 	get_viewport().size_changed.connect(queue_redraw)
+	_play_turn_track()
 	queue_redraw()
 
-func _process(delta):
-	if notice_time>0:
-		notice_time-=delta
-		if notice_time<=0: notice=""
+func _process(delta: float) -> void:
+	if notice_time > 0.0:
+		notice_time -= delta
+		if notice_time <= 0.0:
+			notice = ""
+	if vs_time > 0.0:
+		vs_time -= delta
+		if vs_time <= 0.0:
+			screen = "game"
+			_play_turn_track()
+	if edit_time > 0.0:
+		edit_time -= delta
 	queue_redraw()
 
-func _draw():
+func _draw() -> void:
 	buttons.clear()
-	var s=get_viewport_rect().size
-	draw_rect(Rect2(Vector2.ZERO,s),Color("#141326"))
-	for i in range(15):
-		var x=fposmod(i*157.0+Time.get_ticks_msec()*0.012,s.x+160)-80
-		draw_line(Vector2(x,0),Vector2(x-260,s.y),Color(PALETTES[track][0],0.18),2)
+	var s := get_viewport_rect().size
+	_draw_backdrop(s)
 	match screen:
 		"title": _title(s)
 		"lobby": _lobby(s)
 		"setup": _setup(s)
+		"vs": _vs(s)
 		"game": _game(s)
 		"inventory": _inventory(s)
 		"mastery": _mastery(s)
 
-func _title(s):
-	_text(Vector2(65,s.y*0.38),"ФОНК",64,Color.WHITE)
-	_text(Vector2(65,s.y*0.49),"ШАХМАТЫ",64,Color("#a8ff1e"))
-	_text(Vector2(68,s.y*0.56),"CHESS  /  PHONK  /  OFFLINE",16,Color("#aaa7c6"))
-	draw_circle(Vector2(s.x*.72,s.y*.5),s.y*.28,Color("#65369b",.35))
-	_text(Vector2(s.x*.61,s.y*.66),"♞",190,Color("#f5f2ff"))
-	_btn(Rect2(68,s.y*.69,280,62),"ИГРАТЬ", "lobby")
+func _draw_backdrop(s: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO,s),Color("#141326"))
+	var palette := PALETTES[track]
+	for i in range(18):
+		var x := fposmod(float(i)*157.0 + float(Time.get_ticks_msec())*0.009,s.x+240.0)-120.0
+		draw_line(Vector2(x,0),Vector2(x-300,s.y),Color(palette[0],0.16),2.0)
+	draw_circle(Vector2(s.x*0.82,s.y*0.20),s.y*0.26,Color(palette[0],0.10))
+	for i in range(36):
+		var seed := float(i*7919)
+		var p := Vector2(fposmod(seed*1.37,s.x),fposmod(seed*2.17,s.y))
+		draw_circle(p,1.0+fposmod(seed,2.0),Color(1,1,1,0.16))
 
-func _lobby(s):
-	_text(Vector2(38,55),"ФОНК ШАХМАТЫ",30,Color.WHITE)
-	_btn(Rect2(40,90,200,48),"ИНВЕНТАРЬ","inventory")
-	_btn(Rect2(40,150,200,48),"МАСТЕРСТВА","mastery")
-	_board(Rect2(s.x*.37,s.y*.18, s.y*.62,s.y*.62),false)
-	_text(Vector2(s.x*.38,s.y*.13),"♫  "+TRACKS[track],18,Color("#b6ff2e"))
-	_btn(Rect2(s.x-275,s.y*.34,230,60),"ИГРАТЬ ВДВОЁМ","local")
-	_btn(Rect2(s.x-275,s.y*.46,230,60),"СЫГРАТЬ С БОТОМ","setup")
-	_btn(Rect2(40,s.y-65,140,42),"НАЗАД","title")
+func _title(s: Vector2) -> void:
+	# Tilted chess pattern and animated phonk vortex.
+	for i in range(-5,14):
+		var x := float(i)*76.0
+		draw_line(Vector2(x,0),Vector2(x-250,s.y),Color("#744a9f",0.20),1.5)
+		draw_line(Vector2(x+38,0),Vector2(x-212,s.y),Color("#744a9f",0.11),1.0)
+	var center := Vector2(s.x*0.73,s.y*0.49)
+	for i in range(8):
+		var radius := s.y*(0.12+float(i)*0.025)
+		draw_arc(center,radius,0.0,TAU,96,Color("#b13bce",0.42-float(i)*0.035),3.0)
+	draw_circle(center,s.y*0.18,Color("#8c3caa",0.22))
+	_text(Vector2(58,s.y*0.36),"ФОНК",66,Color.WHITE)
+	_text(Vector2(58,s.y*0.47),"ШАХМАТЫ",66,Color("#a8ff1e"))
+	_text(Vector2(64,s.y*0.55),"CHESS  /  PHONK  /  OFFLINE",16,Color("#aaa7c6"))
+	_text(center+Vector2(-105,65),"♞",190,Color("#090812"))
+	_text(center+Vector2(-111,58),"♞",184,Color("#f5f2ff"))
+	draw_circle(center+Vector2(2,-35),5,Color("#ff294f"))
+	draw_line(center+Vector2(-5,-35),center+Vector2(9,-35),Color("#ff294f"),2.0)
+	_text(center+Vector2(80,-72),"♜",72,Color("#343044"))
+	_text(center+Vector2(122,105),"♟",54,Color("#d4d0e7"))
+	_btn(Rect2(64,s.y*0.69,290,64),"ИГРАТЬ  »","go_lobby",true)
 
-func _setup(s):
-	_panel(s,"СЫГРАТЬ С БОТОМ")
-	_btn(Rect2(s.x*.32,s.y*.28,150,50),"БЕЛЫЙ","white")
-	_btn(Rect2(s.x*.52,s.y*.28,150,50),"ЧЁРНЫЙ","black")
-	for i in range(3): _btn(Rect2(s.x*.31+i*145,s.y*.42,130,46),["EASY","MEDIUM","HARD"][i],"diff"+str(i))
-	_btn(Rect2(s.x*.4,s.y*.55,240,48),"УГРОЗЫ: "+("ВКЛ" if threats else "ВЫКЛ"),"threat")
-	_btn(Rect2(s.x*.4,s.y*.68,240,56),"НАЧАТЬ","start")
-	_btn(Rect2(30,s.y-60,130,42),"НАЗАД","lobby")
+func _lobby(s: Vector2) -> void:
+	_text(Vector2(34,47),"ФОНК ШАХМАТЫ",29,Color.WHITE)
+	_text(Vector2(36,76),"OFFLINE PHONK CHESS",11,Color("#8885a8"))
+	_btn(Rect2(35,116,195,52),"ИНВЕНТАРЬ","inventory")
+	_btn(Rect2(35,180,195,52),"МАСТЕРСТВА","mastery")
+	var side := minf(s.y*0.60,s.x*0.42)
+	var r := Rect2(Vector2(s.x*0.34,(s.y-side)*0.5+10),Vector2(side,side))
+	_track_plate(Rect2(r.position.x,r.position.y-49,r.size.x,38),black_track,"ЧЁРНЫЕ")
+	_board(r,false)
+	_track_plate(Rect2(r.position.x,r.end.y+10,r.size.x,38),white_track,"БЕЛЫЕ")
+	var rx := s.x-250.0
+	_btn(Rect2(rx,s.y*0.34,215,76),"ИГРАТЬ","local",true)
+	_btn(Rect2(rx,s.y*0.47,215,76),"СЫГРАТЬ С БОТОМ","setup",false,Color("#315d91"))
+	_text(Vector2(rx+5,s.y*0.60),"ЛОКАЛЬНО · БЕЗ СЕТИ",11,Color("#9692b4"))
+	_btn(Rect2(35,s.y-60,130,40),"НАЗАД","title")
 
-func _game(s):
-	_text(Vector2(30,38),"●  "+("ШАХ" if game.is_in_check(game.turn) else ("ВАШ ХОД" if (not bot or game.turn!=bot_side) else "ХОД БОТА")),20,Color("#b6ff2e"))
-	_text(Vector2(s.x-270,38),TRACKS[track],18,Color("#d8aaff"))
-	var side=minf(s.y-125,s.x*.62)
-	board_rect=Rect2((s.x-side)*.5,(s.y-side)*.5+12,side,side)
+func _setup(s: Vector2) -> void:
+	_modal(s,"СЫГРАТЬ С БОТОМ","Настрой матч перед стартом")
+	_text(Vector2(s.x*0.32,s.y*0.32),"ВАША СТОРОНА",15,Color("#bdb9d8"))
+	_btn(Rect2(s.x*0.32,s.y*0.35,145,48),"БЕЛЫЕ","white",bot_side=="b")
+	_btn(Rect2(s.x*0.51,s.y*0.35,145,48),"ЧЁРНЫЕ","black",bot_side=="w")
+	_text(Vector2(s.x*0.32,s.y*0.48),"СЛОЖНОСТЬ",15,Color("#bdb9d8"))
+	for i in range(3):
+		var labels := ["EASY","MEDIUM","HARD"]
+		_btn(Rect2(s.x*0.32+float(i)*153.0,s.y*0.51,140,45),labels[i],"diff"+str(i),difficulty==["Easy","Medium","Hard"][i])
+	_btn(Rect2(s.x*0.32,s.y*0.61,445,44),"ПОКАЗЫВАТЬ УГРОЗЫ: "+("ВКЛ" if threats else "ВЫКЛ"),"threat",threats)
+	_btn(Rect2(s.x*0.32,s.y*0.70,445,58),"НАЧАТЬ ИГРУ","start",true)
+	_btn(Rect2(28,s.y-58,130,40),"ОТМЕНА","lobby")
+
+func _vs(s: Vector2) -> void:
+	draw_rect(Rect2(0,0,s.x*0.5,s.y),Color("#12345d",0.68))
+	draw_rect(Rect2(s.x*0.5,0,s.x*0.5,s.y),Color("#681f3a",0.68))
+	for i in range(7):
+		var y := float(i)*120.0-80.0
+		draw_line(Vector2(s.x*0.5-100,y),Vector2(s.x*0.5+100,y+150),Color("#e8ddff",0.14),3.0)
+	draw_line(Vector2(s.x*0.5-4,0),Vector2(s.x*0.5+4,s.y),Color("#d8caff",0.9),3.0)
+	_text(Vector2(s.x*0.18,s.y*0.43),"♔",110,Color("#a9dfff"))
+	_text(Vector2(s.x*0.72,s.y*0.43),"♚",110,Color("#ff9aab"))
+	_text(Vector2(s.x*0.12,s.y*0.65),"ИГРОК",23,Color.WHITE)
+	_text(Vector2(s.x*0.68,s.y*0.65),("Игрок 2" if not bot else difficulty+" bot"),23,Color.WHITE)
+	_text(Vector2(s.x*0.43,s.y*0.52),"ПРОТИВ",26,Color("#e6dbff"))
+	_text(Vector2(s.x*0.43,45),vs_mode,16,Color("#b6ff2e"))
+
+func _game(s: Vector2) -> void:
+	var active_track := white_track if game.turn=="w" else black_track
+	track = active_track
+	_text(Vector2(28,34),"●  "+("ШАХ" if game.is_in_check(game.turn) else ("ВАШ ХОД" if not bot or game.turn!=bot_side else "ХОД БОТА")),19,Color("#b6ff2e"))
+	_text(Vector2(s.x-260,34),TRACKS[active_track],17,Color("#e1c2ff"))
+	var side := minf(s.y-142.0,s.x*0.61)
+	board_rect=Rect2(Vector2((s.x-side)*0.5,(s.y-side)*0.5+12),Vector2(side,side))
+	_captured_rows(s)
 	_board(board_rect,true)
-	draw_rect(Rect2(board_rect.position.x-42,board_rect.position.y,14,side),Color("#25213c"),true,7)
-	draw_rect(Rect2(board_rect.position.x-40,board_rect.position.y+side*(1-hype/100),10,side*hype/100),Color("#ff6b24"),true,5)
-	_text(Vector2(board_rect.position.x-62,board_rect.end.y+22),"HYPE",12,Color.WHITE)
-	_btn(Rect2(board_rect.end.x+20,board_rect.end.y-48,90,42),"1.5×","boost")
-	_btn(Rect2(25,s.y-58,130,40),"В ЛОББИ","lobby")
-	if notice!="":
-		draw_rect(Rect2(0,0,s.x,s.y),Color(0.03,0.02,0.08,.62))
-		_text(s*.5+Vector2(-170,12),notice,38,Color.WHITE)
+	_hype_bar(Rect2(board_rect.position.x-66,board_rect.position.y,22,side))
+	_btn(Rect2(board_rect.position.x-91,board_rect.end.y-43,72,37),"1.5×","boost",hype_boost)
+	_text(Vector2(board_rect.position.x-91,board_rect.position.y-13),"HYPE",11,Color.WHITE)
+	_btn(Rect2(board_rect.end.x+20,board_rect.end.y-43,100,38),"МУЗЫКА","inventory")
+	_btn(Rect2(24,s.y-56,132,38),"В ЛОББИ","lobby")
+	if threats: _draw_threat_legend()
+	if notice!="" or edit_time>0.0:
+		draw_rect(Rect2(Vector2.ZERO,s),Color(0.03,0.02,0.08,0.67))
+		_text(s*0.5+Vector2(-190,12),notice if notice!="" else edit_text,36,edit_color)
 
-func _board(r:Rect2,interactive:bool):
-	var cell=r.size.x/8
+func _board(r: Rect2, interactive: bool) -> void:
+	var cell := r.size.x/8.0
 	for y in range(8):
 		for x in range(8):
-			var pos=Vector2(x,y); var rect=Rect2(r.position+pos*cell,Vector2.ONE*cell)
-			var light=Color(PALETTES[track][1]) if (x+y)%2==0 else Color(PALETTES[track][0])
+			var p := Vector2i(x,y)
+			var rect := Rect2(r.position+Vector2(x,y)*cell,Vector2.ONE*cell)
+			var palette := PALETTES[track]
+			var light := Color(palette[1]) if (x+y)%2==0 else Color(palette[0])
 			draw_rect(rect,light)
-			if interactive and selected==Vector2i(x,y): draw_rect(rect,Color("#a8ff1e",.48))
-			if interactive and moves.has(Vector2i(x,y)): draw_circle(rect.get_center(),cell*.11,Color("#a8ff1e",.8))
-			var p=game.piece_at(Vector2i(x,y))
-			if p!="":
-				var col=Color("#f5f3ff") if p[0]=="w" else Color("#33313f")
-				_text(rect.position+Vector2(cell*.12,cell*.82),GLYPHS[p],int(cell*.76),Color("#090812"))
-				_text(rect.position+Vector2(cell*.08,cell*.77),GLYPHS[p],int(cell*.70),col)
+			if interactive and selected==p: draw_rect(rect,Color("#a8ff1e",0.48))
+			if interactive and moves.has(p): draw_circle(rect.get_center(),cell*0.105,Color("#a8ff1e",0.82))
+			if interactive and threats and _square_threatened(p):
+				draw_rect(rect,Color("#ff8b32",0.34))
+			var piece := game.piece_at(p)
+			if piece!="":
+				var glyph: String = GLYPHS[piece]
+				var color := Color("#f5f3ff") if piece[0]=="w" else Color("#353341")
+				_text(rect.position+Vector2(cell*0.10,cell*0.82)+Vector2(2,3),glyph,int(cell*0.72),Color("#080711",0.8))
+				_text(rect.position+Vector2(cell*0.08,cell*0.78),glyph,int(cell*0.68),color)
+				draw_arc(rect.get_center()+Vector2(0,cell*0.04),cell*0.27,0,TAU,32,Color(1,1,1,0.18),1.4)
 
-func _inventory(s):
-	_panel(s,"ИНВЕНТАРЬ  ·  ВСЁ ОТКРЫТО")
-	for i in range(8):
-		var x=55+(i%4)*205; var y=135+int(i/4)*175
-		draw_rect(Rect2(x,y,180,135),Color("#211e3b"),true,14)
-		draw_circle(Vector2(x+90,y+52),36,Color(PALETTES[i][0]))
-		draw_circle(Vector2(x+90,y+52),26,Color("#141326"))
-		_text(Vector2(x+12,y+116),TRACKS[i],14,Color.WHITE)
-	_btn(Rect2(s.x-245,200,200,48),"ПРЕВЬЮ","preview")
-	_btn(Rect2(s.x-245,260,200,48),"ВЫБРАТЬ","choose")
-	_btn(Rect2(25,s.y-58,130,40),"НАЗАД","lobby")
+func _square_threatened(p: Vector2i) -> bool:
+	var piece := game.piece_at(p)
+	return piece!="" and game.is_square_attacked(p,"b" if piece[0]=="w" else "w")
 
-func _mastery(s):
-	_panel(s,"МАСТЕРСТВА")
-	var names=["ПЕШКА · 8 ВЗЯТИЙ","РЫЦАРЬ · 2 ВИЛКИ","ЕПИСКОП · 6 ВЗЯТИЙ","ЛАДЬЯ · ЖЕРТВА","КОРОЛЕВА · 8 ШАХОВ","КОРОЛЬ · 3 ВЗЯТИЯ"]
+func _draw_threat_legend() -> void:
+	_text(Vector2(board_rect.position.x,board_rect.end.y+27),"ОРАНЖЕВЫЙ — ФИГУРА ПОД УГРОЗОЙ",10,Color("#ff9a45"))
+
+func _hype_bar(r: Rect2) -> void:
+	draw_rect(r,Color("#25213c"),true,8)
+	var fill_h := r.size.y*clampf(hype/100.0,0.0,1.0)
+	draw_rect(Rect2(r.position.x,r.end.y-fill_h,r.size.x,fill_h),Color("#ff663e"),true,7)
+	draw_rect(Rect2(r.position.x,r.position.y,r.size.x,r.size.y*0.28),Color("#42a9ff",0.72),true,7)
+	draw_circle(Vector2(r.get_center().x,r.end.y-fill_h),12,Color("#b44bff"))
+	draw_circle(Vector2(r.get_center().x,r.end.y-fill_h),6,Color("#f3dcff"))
+
+func _captured_rows(s: Vector2) -> void:
+	var white_taken := 0
+	var black_taken := 0
+	for h in game.history:
+		if h.captured!="":
+			if h.piece[0]=="w": white_taken+=1
+			else: black_taken+=1
+	_text(Vector2(board_rect.position.x,board_rect.position.y-28),"ВЗЯТО: "+str(black_taken),11,Color("#c9c5d9"))
+	_text(Vector2(board_rect.position.x,board_rect.end.y+16),"ВЗЯТО: "+str(white_taken),11,Color("#c9c5d9"))
+
+func _track_plate(r: Rect2,index: int,side_name: String) -> void:
+	draw_rect(r,Color("#211e3b"),true,10)
+	_text(r.position+Vector2(12,25),side_name,10,Color("#9d98bd"))
+	_text(r.position+Vector2(100,25),TRACKS[index],14,Color("#f0edff"))
+	for i in range(5):
+		var h := 5.0+float((i*3+index*2)%9)
+		draw_rect(Rect2(r.end.x-68+float(i)*9,r.position.y+r.size.y-h-5,4,h),Color("#b6ff2e",0.8),true,2)
+	_btn(Rect2(r.end.x-31,r.position.y+4,26,28),"▶","track"+str(index))
+
+func _inventory(s: Vector2) -> void:
+	_modal(s,"ИНВЕНТАРЬ","Весь контент открыт бесплатно · 120 BPM")
+	var tabs := ["Фонк","Доски","Фигуры","Ауры"]
+	for i in range(4):
+		_btn(Rect2(s.x*0.16+float(i)*137,s.y*0.26,125,38),tabs[i],"tab"+str(i),inventory_tab==tabs[i])
+	_btn(Rect2(s.x*0.16,s.y*0.33,105,34),"ВСЕ","filter_all",inventory_filter=="Все")
+	_btn(Rect2(s.x*0.16+112,s.y*0.33,105,34),"БЕЛЫЙ","filter_white",inventory_filter=="Белый")
+	_btn(Rect2(s.x*0.16+224,s.y*0.33,105,34),"ЧЁРНЫЙ","filter_black",inventory_filter=="Черный")
+	if inventory_tab=="Фонк":
+		for i in range(8):
+			var x := s.x*0.16+float(i%4)*142
+			var y := s.y*0.41+float(i/4)*105
+			var card := Rect2(x,y,128,91)
+			draw_rect(card,Color("#292442") if i!=inventory_selected else Color("#394d30"),true,10)
+			draw_circle(Vector2(x+64,y+34),25,Color(PALETTES[i][0]))
+			draw_circle(Vector2(x+64,y+34),17,Color("#141326"))
+			draw_circle(Vector2(x+64,y+34),4,Color(PALETTES[i][2]))
+			_text(Vector2(x+8,y+78),TRACKS[i],11,Color.WHITE)
+			buttons.append({"rect":card,"action":"select_track"+str(i)})
+	else:
+		for i in range(8):
+			var x := s.x*0.16+float(i%4)*142
+			var y := s.y*0.41+float(i/4)*105
+			draw_rect(Rect2(x,y,128,91),Color("#292442"),true,10)
+			_text(Vector2(x+12,y+42),["✦","▦","♟","✧"][["Доски","Фигуры","Ауры","Доски"].find(inventory_tab)],26,Color(PALETTES[i][2]))
+			_text(Vector2(x+8,y+78),inventory_tab+" "+str(i+1),11,Color.WHITE)
+	var px := s.x*0.75
+	draw_rect(Rect2(px,s.y*0.34,s.x*0.20,s.y*0.44),Color("#211e3b"),true,14)
+	draw_circle(Vector2(px+s.x*0.10,s.y*0.48),s.y*0.10,Color(PALETTES[inventory_selected][0]))
+	draw_circle(Vector2(px+s.x*0.10,s.y*0.48),s.y*0.075,Color("#141326"))
+	_text(Vector2(px+18,s.y*0.65),TRACKS[inventory_selected],16,Color.WHITE)
+	_text(Vector2(px+18,s.y*0.69),"120 BPM  ·  ВСЁ ОТКРЫТО",11,Color("#b6ff2e"))
+	_btn(Rect2(px+12,s.y*0.72,s.x*0.18,37),"ПРЕВЬЮ ▶","preview")
+	_btn(Rect2(px+12,s.y*0.79,s.x*0.18,37),"ЭКИПИРОВАТЬ","equip")
+	_btn(Rect2(25,s.y-56,130,38),"НАЗАД","lobby")
+
+func _mastery(s: Vector2) -> void:
+	_modal(s,"МАСТЕРСТВА","Играй и открывай косметические награды — без покупок")
 	for i in range(6):
-		var x=65+(i%3)*370; var y=125+int(i/3)*205
-		draw_rect(Rect2(x,y,330,150),Color("#211e3b"),true,14)
-		_text(Vector2(x+18,y+42),names[i],19,Color.WHITE)
-		draw_rect(Rect2(x+18,y+85,290,12),Color("#393451"),true,6)
-		draw_rect(Rect2(x+18,y+85,290*minf(1.0,float(mastery.values()[i])/8),12),Color("#a8ff1e"),true,6)
-	_btn(Rect2(25,s.y-58,130,40),"НАЗАД","lobby")
+		var x := s.x*0.15+float(i%3)*s.x*0.235
+		var y := s.y*0.32+float(i/3)*s.y*0.25
+		var w := s.x*0.215
+		draw_rect(Rect2(x,y,w,s.y*0.19),Color("#292442"),true,12)
+		_text(Vector2(x+15,y+34),MASTERY_NAMES[i],17,Color.WHITE)
+		var value := int(stats[MASTERY_EVENTS[i]])
+		_text(Vector2(x+15,y+60),str(mini(value,MASTERY_GOALS[i]))+" / "+str(MASTERY_GOALS[i]),12,Color("#b6ff2e"))
+		draw_rect(Rect2(x+15,y+76,w-30,10),Color("#49445e"),true,5)
+		draw_rect(Rect2(x+15,y+76,(w-30)*clampf(float(value)/float(MASTERY_GOALS[i]),0.0,1.0),10),Color("#a8ff1e"),true,5)
+		if i==1 and value>=2:
+			_text(Vector2(x+15,y+112),"СКИН «ПОЛДЕНЬ» ОТКРЫТ",10,Color("#ffd36b"))
+	_btn(Rect2(25,s.y-56,130,38),"НАЗАД","lobby")
 
-func _panel(s,title):
-	draw_rect(Rect2(s*.12,s*.12,s*.76,s*.76),Color("#1e1c36"),true,22)
-	_text(Vector2(s.x*.16,s.y*.22),title,30,Color("#b6ff2e"))
+func _modal(s: Vector2,title: String,subtitle: String) -> void:
+	draw_rect(Rect2(s*0.08,s*0.10,s*0.84,s*0.82),Color("#1e1c36"),true,22)
+	_text(Vector2(s.x*0.13,s.y*0.19),title,30,Color("#b6ff2e"))
+	_text(Vector2(s.x*0.13,s.y*0.225),subtitle,12,Color("#aaa6c4"))
 
-func _text(pos,text,size,color):
-	draw_string(ThemeDB.fallback_font,pos,str(text),HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
+func _text(pos: Vector2,text_value: String,size: int,color: Color) -> void:
+	draw_string(ThemeDB.fallback_font,pos,text_value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
 
-func _btn(rect,label,action):
-	draw_rect(rect,Color("#a8ff1e") if action in ["lobby","start"] else Color("#302b4b"),true,12)
-	_text(rect.position+Vector2(13,rect.size.y*.66),label,17,Color("#141326") if action in ["lobby","start"] else Color.WHITE)
+func _btn(rect: Rect2,label: String,action: String,active: bool=false,tint: Color=Color("#302b4b")) -> void:
+	var color := Color("#a8ff1e") if active else tint
+	draw_rect(rect,color,true,11)
+	if active:
+		for i in range(4):
+			draw_line(rect.position+Vector2(float(i)*32,0),rect.position+Vector2(float(i)*32-18,rect.size.y),Color("#141326",0.08),1.0)
+	var text_color := Color("#141326") if active else Color.WHITE
+	_text(rect.position+Vector2(13,rect.size.y*0.66),label,15,text_color)
 	buttons.append({"rect":rect,"action":action})
 
-func _input(event):
+func _input(event: InputEvent) -> void:
+	var pressed := false
+	var point := Vector2.ZERO
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-		for b in buttons:
-			if b.rect.has_point(event.position): _action(b.action); return
-		if screen=="game" and board_rect.has_point(event.position):
-			var cell=board_rect.size.x/8
-			var p=Vector2i(int((event.position.x-board_rect.position.x)/cell),int((event.position.y-board_rect.position.y)/cell))
-			_move_click(p)
+		pressed=true
+		point=event.position
+	elif event is InputEventScreenTouch and event.pressed:
+		pressed=true
+		point=event.position
+	if not pressed: return
+	for b in buttons:
+		if b.rect.has_point(point):
+			_action(str(b.action))
+			return
+	if screen=="game" and board_rect.has_point(point) and notice_time<=0.0 and edit_time<=0.0:
+		var cell := board_rect.size.x/8.0
+		var p := Vector2i(int((point.x-board_rect.position.x)/cell),int((point.y-board_rect.position.y)/cell))
+		_move_click(p)
 
-func _action(a):
-	match a:
-		"title","lobby","inventory","mastery","setup": screen=a
+func _action(action: String) -> void:
+	if action.begins_with("track"):
+		var idx := int(action.trim_prefix("track"))
+		audio.preview(idx)
+		return
+	if action.begins_with("select_track"):
+		inventory_selected=int(action.trim_prefix("select_track"))
+		queue_redraw()
+		return
+	match action:
+		"title","lobby","inventory","mastery","setup":
+			screen=action
+		"go_lobby":
+			screen="lobby"
 		"local","start":
-			bot=(a=="start")
-			game.reset(); selected=Vector2i(-1,-1); moves.clear(); hype=0; screen="game"
-			if bot and bot_side=="w": _bot_move()
-		"white": bot_side="b"
-		"black": bot_side="w"
-		"diff0": difficulty="Easy"
-		"diff1": difficulty="Medium"
-		"diff2": difficulty="Hard"
-		"threat": threats=not threats
-		"boost": hype=minf(100,hype*1.5)
-		"preview": audio.preview(track)
-		"choose": track=(track+1)%8; _save()
+			bot=(action=="start")
+			game.reset()
+			selected=Vector2i(-1,-1)
+			moves.clear()
+			hype=0.0
+			notice=""
+			vs_mode="БОТ · "+difficulty.to_upper() if bot else "ЛОКАЛЬНАЯ ПАРТИЯ"
+			screen="vs"
+			vs_time=1.4
+			if bot and bot_side=="w":
+				_bot_move()
+		"white":
+			bot_side="b"
+		"black":
+			bot_side="w"
+		"diff0":
+			difficulty="Easy"
+		"diff1":
+			difficulty="Medium"
+		"diff2":
+			difficulty="Hard"
+		"threat":
+			threats=not threats
+		"boost":
+			hype_boost=not hype_boost
+			hype=minf(100.0,hype*1.5) if hype_boost else hype
+		"preview":
+			audio.preview(inventory_selected)
+		"equip":
+			if inventory_filter=="Белый": white_track=inventory_selected
+			elif inventory_filter=="Черный": black_track=inventory_selected
+			else:
+				white_track=inventory_selected
+				black_track=inventory_selected
+			_save()
+			_play_turn_track()
+		"filter_all":
+			inventory_filter="Все"
+		"filter_white":
+			inventory_filter="Белый"
+		"filter_black":
+			inventory_filter="Черный"
+		"tab0":
+			inventory_tab="Фонк"
+		"tab1":
+			inventory_tab="Доски"
+		"tab2":
+			inventory_tab="Фигуры"
+		"tab3":
+			inventory_tab="Ауры"
 	queue_redraw()
 
-func _move_click(p):
+func _move_click(p: Vector2i) -> void:
 	if selected.x<0:
-		if game.piece_at(p)!="" and game.piece_at(p)[0]==game.turn: selected=p; moves=game.legal_moves(p)
+		if game.piece_at(p)!="" and game.piece_at(p)[0]==game.turn:
+			selected=p
+			moves=game.legal_moves(p)
 	else:
 		if moves.has(p):
-			var result=game.make_move(selected,p)
-			selected=Vector2i(-1,-1); moves.clear()
+			var moving := game.piece_at(selected)
+			var result: Dictionary=game.make_move(selected,p)
+			selected=Vector2i(-1,-1)
+			moves.clear()
 			if result.ok:
-				hype=minf(100,hype+ (18 if result.captured!="" else 7))
-				audio.play_drop(track)
-				if result.mate: notice="CHECKMATE  ·  ПОБЕДА"
-				elif result.check: notice="CHECK!"
-				elif result.captured!="": notice="CAPTURE!"
-				notice_time=1.4
-				if bot and game.turn==bot_side: _bot_move()
+				_register_move_events(moving,result)
+				hype=minf(100.0,hype+(18.0 if result.captured!="" else 7.0)*(1.5 if hype_boost else 1.0))
+				audio.play_drop(white_track if moving[0]=="w" else black_track)
+				if result.mate:
+					_show_edit("МАТ  ·  ♛",Color("#ffd36b"))
+				elif result.check:
+					_show_edit("ШАХ!",Color("#ff9b55"))
+				elif result.captured!="":
+					_show_edit("ВЗЯТИЕ!",Color("#b6ff2e"))
+				elif result.special=="promotion":
+					_show_edit("ПРЕВРАЩЕНИЕ  ·  ♛",Color("#ffd36b"))
+				_save()
+				_play_turn_track()
+				if bot and game.turn==bot_side and not result.mate:
+					_bot_move()
 		else:
-			selected=Vector2i(-1,-1); moves.clear()
+			selected=Vector2i(-1,-1)
+			moves.clear()
 	queue_redraw()
 
-func _bot_move():
-	var all=game.all_legal_moves()
+func _register_move_events(moving: String,result: Dictionary) -> void:
+	if result.captured!="":
+		var key := moving.substr(1,1)
+		mastery[key]=int(mastery.get(key,0))+1
+		if key=="P": stats.captures_pawn+=1
+		if key=="B": stats.captures_bishop+=1
+	if result.check:
+		stats.checks_queen+=1
+	if result.special=="promotion":
+		_show_edit("ПРЕВРАЩЕНИЕ",Color("#ffd36b"))
+	if moving[1]=="R" and result.captured!="":
+		stats.rook_sacrifice+=1
+	# A fork is counted when the moved piece attacks at least two valuable enemy pieces.
+	var last: Dictionary=game.history.back()
+	var origin: Vector2i=last.to
+	var attacked := 0
+	for y in range(8):
+		for x in range(8):
+			var p := Vector2i(x,y)
+			var target := game.piece_at(p)
+			if target!="" and target[0]!=moving[0] and target[1] in ["Q","R","K"] and game.is_square_attacked(p,moving[0]):
+				attacked+=1
+	if attacked>=2 and moving[1]=="N":
+		stats.forks+=1
+	if result.mate:
+		_show_edit("МАТ  ·  КОРОНА",Color("#ffd36b"))
+
+func _show_edit(text_value: String,color: Color) -> void:
+	edit_text=text_value
+	edit_color=color
+	edit_time=1.15
+	notice=text_value
+	notice_time=1.15
+
+func _bot_move() -> void:
+	var all := game.all_legal_moves()
 	if all.is_empty(): return
-	var best=all[randi()%all.size()]
+	var best: Dictionary=all[randi()%all.size()]
 	if difficulty!="Easy":
-		var best_score=-9999
+		var best_score := -9999.0
 		for m in all:
-			var captured=game.piece_at(m.to)
-			var score=0
-			if captured!="": score= {"P":1,"N":3,"B":3,"R":5,"Q":9,"K":20}.get(captured.substr(1,1),0)
-			score+=randf()* (2.0 if difficulty=="Medium" else .4)
-			if score>best_score: best_score=score; best=m
-	var result=game.make_move(best.from,best.to)
-	if result.check: notice="БОТ: ШАХ"; notice_time=1.0
+			var captured := game.piece_at(m.to)
+			var score := 0.0
+			if captured!="":
+				score=float({"P":1,"N":3,"B":3,"R":5,"Q":9,"K":20}.get(captured.substr(1,1),0))*10.0
+			if difficulty=="Hard":
+				var opponent_attacks := game.is_square_attacked(m.to,"w" if bot_side=="b" else "b")
+				if opponent_attacks: score-=3.0
+			score+=randf()*(2.0 if difficulty=="Medium" else 0.25)
+			if score>best_score:
+				best_score=score
+				best=m
+	var result: Dictionary=game.make_move(best.from,best.to)
+	if result.ok:
+		_register_move_events(best_piece_before(best.from),result)
+		audio.play_drop(black_track if bot_side=="b" else white_track)
+		if result.check: _show_edit("БОТ: ШАХ",Color("#ff9b55"))
+		_play_turn_track()
 
-func _load():
-	if FileAccess.file_exists("user://save.json"):
-		var f=FileAccess.open("user://save.json",FileAccess.READ)
-		var data=JSON.parse_string(f.get_as_text())
-		if data is Dictionary: track=int(data.get("track",0)); mastery=data.get("mastery",mastery)
+func best_piece_before(from: Vector2i) -> String:
+	# The bot piece is still present at its destination after the move.
+	var to: Vector2i=game.history.back().to
+	return game.piece_at(to)
 
-func _save():
-	var f=FileAccess.open("user://save.json",FileAccess.WRITE)
-	f.store_string(JSON.stringify({"track":track,"mastery":mastery}))
+func _play_turn_track() -> void:
+	var idx := white_track if game.turn=="w" else black_track
+	if turn_track!=idx:
+		turn_track=idx
+		audio.play_track(idx)
+
+func _load() -> void:
+	if not FileAccess.file_exists("user://save.json"): return
+	var f := FileAccess.open("user://save.json",FileAccess.READ)
+	var data=JSON.parse_string(f.get_as_text())
+	if data is Dictionary:
+		white_track=clampi(int(data.get("white_track",data.get("track",0))),0,7)
+		black_track=clampi(int(data.get("black_track",2)),0,7)
+		track=white_track
+		var saved=data.get("mastery",mastery)
+		if saved is Dictionary: mastery=saved
+		var saved_stats=data.get("stats",stats)
+		if saved_stats is Dictionary: stats=saved_stats
+
+func _save() -> void:
+	var f := FileAccess.open("user://save.json",FileAccess.WRITE)
+	f.store_string(JSON.stringify({"track":white_track,"white_track":white_track,"black_track":black_track,"mastery":mastery,"stats":stats}))
