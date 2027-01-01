@@ -56,6 +56,7 @@ func _ready() -> void:
 	add_child(arena_bg)
 	_sync_arena_shader()
 	_load()
+	_sync_arena_shader()
 	get_viewport().size_changed.connect(queue_redraw)
 	_play_turn_track()
 	queue_redraw()
@@ -493,6 +494,7 @@ func _play_turn_track() -> void:
 	var idx := white_track if game.turn=="w" else black_track
 	if turn_track!=idx:
 		turn_track=idx
+		track=idx
 		_sync_arena_shader()
 		audio.play_track(idx)
 
