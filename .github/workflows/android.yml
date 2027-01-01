@@ -77,6 +77,18 @@ jobs:
           test -s native/audio/build-android/libchessfunk_audio.so
           cp native/audio/build-android/libchessfunk_audio.so native/audio/bin/android/
           file native/audio/bin/android/libchessfunk_audio.so
+
+      - name: Build native PhonkSynth for Linux editor and export
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          trap 'status=$?; echo "::error::Linux host PhonkSynth build failed at line ${LINENO}: ${BASH_COMMAND} (exit ${status})"; exit "$status"' ERR
+          cmake -S native/audio -B native/audio/build-linux -DCMAKE_BUILD_TYPE=Release
+          cmake --build native/audio/build-linux --config Release -j2
+          mkdir -p native/audio/bin/linux
+          test -s native/audio/build-linux/libchessfunk_audio.so
+          cp native/audio/build-linux/libchessfunk_audio.so native/audio/bin/linux/
+          file native/audio/bin/linux/libchessfunk_audio.so
       - name: Download Godot 4.3 and export templates
         shell: bash
         run: |
