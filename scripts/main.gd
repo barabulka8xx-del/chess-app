@@ -34,6 +34,7 @@ func _process(delta):
 	queue_redraw()
 
 func _draw():
+	buttons.clear()
 	var s=get_viewport_rect().size
 	draw_rect(Rect2(Vector2.ZERO,s),Color("#141326"))
 	for i in range(15):
@@ -163,7 +164,7 @@ func _action(a):
 		"threat": threats=not threats
 		"boost": hype=minf(100,hype*1.5)
 		"preview": audio.preview(track)
-		"choose": track=(track+1)%8
+		"choose": track=(track+1)%8; _save()
 	queue_redraw()
 
 func _move_click(p):
