@@ -7,7 +7,7 @@ void fragment() {
 	float d = max(length(p), 0.025);
 	float rays = abs(sin(a * 11.0 + TIME * speed));
 	float facets = smoothstep(0.42, 0.95, rays);
-	float tunnel = smoothstep(0.95, 0.12, d);
+	float tunnel = 1.0 - smoothstep(0.12, 0.95, d);
 	vec3 col = mix(vec3(0.015,0.035,0.11), crystal_color.rgb, facets * tunnel);
 	col += crystal_color.rgb * pow(1.0-d, 4.0) * 0.32;
 	COLOR = vec4(col, 0.95);
