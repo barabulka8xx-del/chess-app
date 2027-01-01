@@ -142,27 +142,72 @@ jobs:
         run: |
           set -Eeuo pipefail
           trap 'status=$?; echo "::error::Android APK export failed at line ${LINENO}: ${BASH_COMMAND} (exit ${status})"; exit "$status"' ERR
-          mkdir -p build "$HOME/.config/godot"
+          mkdir -p build
           cp "$HOME/.android/debug.keystore" build/debug.keystore
           export ANDROID_SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK path is missing}}"
           export JAVA_HOME="${JAVA_HOME:?Java SDK path is missing}"
           GODOT_VERSION_OUTPUT="$("$GODOT_BIN" --headless --version | head -n 1)"
-          GODOT_MINOR="$(printf '%s' "$GODOT_VERSION_OUTPUT" | sed -nE 's/^4\.([0-9]+).*/4.\1/p')"
-          [ -n "$GODOT_MINOR" ] || { echo "::error::Cannot determine Godot 4.x minor version: $GODOT_VERSION_OUTPUT"; exit 1; }
-          SETTINGS_FILE="$HOME/.config/godot/editor_settings-4.3.tres"
-          cat > "$SETTINGS_FILE" <<EOF
-          [gd_resource type="EditorSettings" format=3]
-
-          [resource]
-          export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
-          export/android/java_sdk_path = "$JAVA_HOME"
-          export/android/debug_keystore = "$HOME/.android/debug.keystore"
-          export/android/debug_keystore_user = "androiddebugkey"
-          export/android/debug_keystore_pass = "android"
-          EOF
-          if [ "$GODOT_MINOR" != "4.3" ]; then
-            cp "$SETTINGS_FILE" "$HOME/.config/godot/editor_settings-${GODOT_MINOR}.tres"
+          if [[ "$GODOT_VERSION_OUTPUT" =~ ^(4\.[0-9]+) ]]; then
+            GODOT_MINOR="${BASH_REMATCH[1]}"
+          else
+            echo "::error::Cannot determine Godot 4.x minor version: $GODOT_VERSION_OUTPUT"
+            exit 1
           fi
+
+          export GODOT_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/godot"
+          mkdir -p "$GODOT_CONFIG_DIR"
+          export GODOT_MINOR ANDROID_SDK_ROOT JAVA_HOME
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          import os
+          import re
+
+          config_dir = Path(os.environ["GODOT_CONFIG_DIR"])
+          expected = config_dir / f"editor_settings-{os.environ['GODOT_MINOR']}.tres"
+          files = set(config_dir.glob("editor_settings-4.*.tres"))
+          files.add(expected)
+
+          settings = {
+              "export/android/android_sdk_path": os.environ["ANDROID_SDK_ROOT"],
+              "export/android/java_sdk_path": os.environ["JAVA_HOME"],
+              "export/android/debug_keystore": str(Path.home() / ".android/debug.keystore"),
+              "export/android/debug_keystore_user": "androiddebugkey",
+              "export/android/debug_keystore_pass": "android",
+          }
+
+          for path in sorted(files):
+              if path.exists():
+                  content = path.read_text(encoding="utf-8")
+              else:
+                  content = '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n'
+              for key, value in settings.items():
+                  line = f"{key} = {json.dumps(value)}"
+                  pattern = re.compile(rf"(?m)^{re.escape(key)}\\s*=.*$")
+                  content, count = pattern.subn(lambda _match, line=line: line, content)
+                  if count == 0:
+                      if not content.endswith("\n"):
+                          content += "\n"
+                      content += line + "\n"
+              path.write_text(content, encoding="utf-8")
+              print(f"Configured Godot editor settings: {path}")
+
+          preset = Path("export_presets.cfg").read_text(encoding="utf-8")
+          gradle_match = re.search(
+              r"(?m)^gradle_build/use_gradle_build\\s*=\\s*(true|false)\\s*$",
+              preset,
+          )
+          use_gradle = bool(gradle_match and gradle_match.group(1) == "true")
+          template_dir = Path.home() / ".local/share/godot/export_templates" / f"{os.environ['GODOT_MINOR']}.stable"
+          required = ["android_source.zip"] if use_gradle else ["android_debug.apk", "android_release.apk"]
+          missing = [name for name in required if not (template_dir / name).is_file()]
+          if missing:
+              raise SystemExit(
+                  f"Missing Android export template(s) in {template_dir}: {', '.join(missing)}"
+              )
+          print(f"Android export templates verified in {template_dir}: {', '.join(required)}")
+          PY
+
           python3 - <<'PY'
           from pathlib import Path
           import re
@@ -191,7 +236,22 @@ jobs:
           grep -F 'keystore/debug_user="androiddebugkey"' export_presets.cfg
           grep -F 'keystore/debug_password="android"' export_presets.cfg
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/23.2.8568313"
-          "$GODOT_BIN" --headless --path . --export-debug "Android" build/ChessFunk-debug.apk
+          set +e
+          "$GODOT_BIN" --headless --verbose --path . --export-debug "Android" build/ChessFunk-debug.apk > /tmp/godot_export.log 2>&1
+          EXPORT_STATUS=$?
+          set -e
+          if [ "$EXPORT_STATUS" -ne 0 ]; then
+            if grep -qi "configuration errors" /tmp/godot_export.log; then
+              while IFS= read -r line; do
+                echo "::error::$line"
+              done < <(grep -ni -C 12 "configuration errors" /tmp/godot_export.log)
+            else
+              while IFS= read -r line; do
+                echo "::error::$line"
+              done < <(tail -n 80 /tmp/godot_export.log)
+            fi
+            exit "$EXPORT_STATUS"
+          fi
           test -s build/ChessFunk-debug.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
