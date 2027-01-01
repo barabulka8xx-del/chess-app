@@ -27,7 +27,7 @@
 ## Android ARM64 Debug APK
 
 В репозитории настроен GitHub Actions workflow: `.github/workflows/android.yml`.
-Каждый push в `master` запускает проверку проекта и экспорт APK.
+Workflow проверяет проект, собирает C++ GDExtension под Android ARM64 и экспортирует Debug APK.
 
 Локальный экспорт:
 1. Установить JDK 17, Android SDK, Android NDK и Godot 4.3 export templates.
@@ -39,5 +39,5 @@
 
 ## Нативный C++ звук
 
-C++ GDExtension — опциональное ускорение генерации аудио. Без неё проект автоматически использует GDScript fallback.
+C++ GDExtension автоматически подключается, если собранная библиотека доступна. В Android CI она собирается под ARM64; если библиотека отсутствует в локальной сборке, игра использует GDScript fallback.
 Полная инструкция по сборке Linux и Android ARM64: [native/audio/README.md](native/audio/README.md).
