@@ -43,11 +43,18 @@ var edit_time := 0.0
 var edit_text := ""
 var edit_color := Color.WHITE
 var turn_track := -1
+var arena_bg: ColorRect
 
 func _ready() -> void:
 	game.reset()
 	audio = AudioMgr.new()
 	add_child(audio)
+	arena_bg = ColorRect.new()
+	arena_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	arena_bg.z_index = -1
+	arena_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(arena_bg)
+	_sync_arena_shader()
 	_load()
 	get_viewport().size_changed.connect(queue_redraw)
 	_play_turn_track()
@@ -81,7 +88,6 @@ func _draw() -> void:
 		"mastery": _mastery(s)
 
 func _draw_backdrop(s: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO,s),Color("#141326"))
 	var palette := PALETTES[track]
 	for i in range(18):
 		var x := fposmod(float(i)*157.0 + float(Time.get_ticks_msec())*0.009,s.x+240.0)-120.0
@@ -284,7 +290,7 @@ func _mastery(s: Vector2) -> void:
 	_btn(Rect2(25,s.y-56,130,38),"НАЗАД","lobby")
 
 func _modal(s: Vector2,title: String,subtitle: String) -> void:
-	draw_rect(Rect2(s*0.08,s*0.10,s*0.84,s*0.82),Color("#1e1c36"),true,22)
+	draw_rect(Rect2(Vector2(s.x*0.08,s.y*0.10),Vector2(s.x*0.84,s.y*0.82)),Color("#1e1c36"),true,22)
 	_text(Vector2(s.x*0.13,s.y*0.19),title,30,Color("#b6ff2e"))
 	_text(Vector2(s.x*0.13,s.y*0.225),subtitle,12,Color("#aaa6c4"))
 
@@ -487,6 +493,7 @@ func _play_turn_track() -> void:
 	var idx := white_track if game.turn=="w" else black_track
 	if turn_track!=idx:
 		turn_track=idx
+		_sync_arena_shader()
 		audio.play_track(idx)
 
 func _load() -> void:
@@ -505,3 +512,16 @@ func _load() -> void:
 func _save() -> void:
 	var f := FileAccess.open("user://save.json",FileAccess.WRITE)
 	f.store_string(JSON.stringify({"track":white_track,"white_track":white_track,"black_track":black_track,"mastery":mastery,"stats":stats}))
+
+func _sync_arena_shader() -> void:
+	if arena_bg == null: return
+	var shader_path := "res://shaders/arena_flow.gdshader"
+	match track:
+		0: shader_path = "res://shaders/eclipse.gdshader"
+		1: shader_path = "res://shaders/crystal_tunnel.gdshader"
+		2: shader_path = "res://shaders/galaxy.gdshader"
+	var shader_resource = load(shader_path)
+	if shader_resource is Shader:
+		var material := ShaderMaterial.new()
+		material.shader = shader_resource
+		arena_bg.material = material
