@@ -440,6 +440,8 @@ func _move_click(p: Vector2i) -> void:
 					_show_edit("ШАХ!",Color("#ff9b55"))
 				elif result.captured!="":
 					_show_edit("ВЗЯТИЕ!",Color("#b6ff2e"))
+				elif result.get("event","")!="":
+					_show_edit(str(result.event),Color("#d5a0ff"))
 				elif result.special=="promotion":
 					_show_edit("ПРЕВРАЩЕНИЕ  ·  ♛",Color("#ffd36b"))
 				_save()
@@ -457,7 +459,8 @@ func _register_move_events(moving: String,result: Dictionary) -> void:
 		mastery[key]=int(mastery.get(key,0))+1
 		if key=="P": stats.captures_pawn+=1
 		if key=="B": stats.captures_bishop+=1
-	if result.check:
+		if key=="K": stats.captures_king+=1
+	if result.check and moving[1]=="Q":
 		stats.checks_queen+=1
 	if result.special=="promotion":
 		_show_edit("ПРЕВРАЩЕНИЕ",Color("#ffd36b"))
@@ -475,6 +478,7 @@ func _register_move_events(moving: String,result: Dictionary) -> void:
 				attacked+=1
 	if attacked>=2 and moving[1]=="N":
 		stats.forks+=1
+		result["event"]="ВИЛКА!"
 	if result.mate:
 		_show_edit("МАТ  ·  КОРОНА",Color("#ffd36b"))
 
@@ -508,7 +512,9 @@ func _bot_move() -> void:
 	if result.ok:
 		_register_move_events(best_piece_before(best.from),result)
 		audio.play_drop(black_track if bot_side=="b" else white_track)
-		if result.check: _show_edit("БОТ: ШАХ",Color("#ff9b55"))
+		if result.mate: _show_edit("БОТ: МАТ",Color("#ffd36b"))
+		elif result.check: _show_edit("БОТ: ШАХ",Color("#ff9b55"))
+		elif result.get("event","")!="": _show_edit(str(result.event),Color("#d5a0ff"))
 		_play_turn_track()
 
 func best_piece_before(from: Vector2i) -> String:
