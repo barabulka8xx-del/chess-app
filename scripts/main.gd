@@ -44,6 +44,8 @@ var edit_text := ""
 var edit_color := Color.WHITE
 var turn_track := -1
 var arena_bg: ColorRect
+var hype_fx: ColorRect
+var edit_fx: ColorRect
 
 func _ready() -> void:
 	game.reset()
@@ -54,6 +56,23 @@ func _ready() -> void:
 	arena_bg.z_index = -1
 	arena_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(arena_bg)
+	hype_fx = ColorRect.new()
+	hype_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hype_fx.z_index = 0
+	var hype_material := ShaderMaterial.new()
+	hype_material.shader = load("res://shaders/hype_fire_ice.gdshader")
+	hype_fx.material = hype_material
+	hype_fx.visible = false
+	add_child(hype_fx)
+	edit_fx = ColorRect.new()
+	edit_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	edit_fx.z_index = 2
+	var edit_material := ShaderMaterial.new()
+	edit_material.shader = load("res://shaders/edit_vortex.gdshader")
+	edit_fx.material = edit_material
+	edit_fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	edit_fx.visible = false
+	add_child(edit_fx)
 	_sync_arena_shader()
 	_load()
 	_sync_arena_shader()
@@ -73,11 +92,14 @@ func _process(delta: float) -> void:
 			_play_turn_track()
 	if edit_time > 0.0:
 		edit_time -= delta
+		if edit_time <= 0.0 and edit_fx != null: edit_fx.visible = false
 	queue_redraw()
 
 func _draw() -> void:
 	buttons.clear()
 	var s := get_viewport_rect().size
+	if hype_fx != null: hype_fx.visible = screen=="game"
+	if edit_fx != null: edit_fx.visible = edit_time>0.0
 	_draw_backdrop(s)
 	match screen:
 		"title": _title(s)
@@ -173,7 +195,10 @@ func _game(s: Vector2) -> void:
 	board_rect=Rect2(Vector2((s.x-side)*0.5,(s.y-side)*0.5+12),Vector2(side,side))
 	_captured_rows(s)
 	_board(board_rect,true)
-	_hype_bar(Rect2(board_rect.position.x-66,board_rect.position.y,22,side))
+	hype_fx.position = Vector2(board_rect.position.x-66,board_rect.position.y)
+	hype_fx.size = Vector2(22,side)
+	var hm := hype_fx.material as ShaderMaterial
+	if hm != null: hm.set_shader_parameter("fill",clampf(hype/100.0,0.0,1.0))
 	_btn(Rect2(board_rect.position.x-91,board_rect.end.y-43,72,37),"1.5×","boost",hype_boost)
 	_text(Vector2(board_rect.position.x-91,board_rect.position.y-13),"HYPE",11,Color.WHITE)
 	_btn(Rect2(board_rect.end.x+20,board_rect.end.y-43,100,38),"МУЗЫКА","inventory")
@@ -457,6 +482,7 @@ func _show_edit(text_value: String,color: Color) -> void:
 	edit_text=text_value
 	edit_color=color
 	edit_time=1.15
+	if edit_fx != null: edit_fx.visible = true
 	notice=text_value
 	notice_time=1.15
 
