@@ -604,11 +604,15 @@ func _draw_edit_scene(s: Vector2) -> void:
 	var progress := clampf(1.0-edit_time/1.15,0.0,1.0)
 	var impact := sin(progress*PI)
 	var center := Vector2(s.x*0.5,s.y*0.43)
-	var attacker_pos := center+Vector2(lerpf(-s.x*0.27,-18.0,progress),sin(progress*PI*2.0)*22.0)
-	var victim_pos := center+Vector2(lerpf(s.x*0.25,28.0,progress),sin(progress*PI*2.0+0.8)*16.0)
+	var approach := clampf(progress/0.38,0.0,1.0)
+	var recoil := clampf((progress-0.38)/0.62,0.0,1.0)
+	var attacker_x := lerpf(-s.x*0.27,-18.0,approach) if progress<=0.38 else lerpf(-18.0,-s.x*0.13,recoil)
+	var victim_x := lerpf(s.x*0.25,28.0,approach) if progress<=0.38 else lerpf(28.0,s.x*0.32,recoil)
+	var attacker_pos := center+Vector2(attacker_x,sin(progress*TAU*2.0)*18.0)
+	var victim_pos := center+Vector2(victim_x,sin(progress*TAU*2.0+0.8)*20.0)
 	var attacker_size := Vector2(minf(154.0,s.y*0.28),minf(154.0,s.y*0.28))
 	var victim_size := attacker_size*0.86
-	var spin := (1.0-progress)*0.30
+	var spin := sin(progress*PI*3.2)*0.62*(1.0-progress*0.35)
 	_draw_piece(edit_attacker,Rect2(attacker_pos-attacker_size*0.5,attacker_size),spin)
 	_draw_piece(edit_victim,Rect2(victim_pos-victim_size*0.5,victim_size),-spin*1.8)
 	for i in range(18):
