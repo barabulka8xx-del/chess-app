@@ -8,7 +8,7 @@ void PhonkSynth::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("generate", "track", "seconds", "drop_only"), &PhonkSynth::generate, DEFVAL(false));
 }
 
-Ref<AudioStreamWav> PhonkSynth::generate(int track, double seconds, bool drop_only) const {
+Ref<AudioStreamWAV> PhonkSynth::generate(int track, double seconds, bool drop_only) const {
 	const int rate = 22050;
 	const int safe_track = ((track % 8) + 8) % 8;
 	const double duration = std::clamp(seconds, 0.1, 20.0);
@@ -43,9 +43,9 @@ Ref<AudioStreamWav> PhonkSynth::generate(int track, double seconds, bool drop_on
 		data.set(i * 2, static_cast<uint8_t>(value & 0xff));
 		data.set(i * 2 + 1, static_cast<uint8_t>((static_cast<uint16_t>(value) >> 8) & 0xff));
 	}
-	Ref<AudioStreamWav> wav;
+	Ref<AudioStreamWAV> wav;
 	wav.instantiate();
-	wav->set_format(AudioStreamWav::FORMAT_16_BITS);
+	wav->set_format(AudioStreamWAV::FORMAT_16_BITS);
 	wav->set_mix_rate(rate);
 	wav->set_stereo(false);
 	wav->set_data(data);

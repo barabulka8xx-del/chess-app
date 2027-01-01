@@ -10,6 +10,6 @@ class PhonkSynth : public RefCounted {
 protected:
 	static void _bind_methods();
 public:
-	Ref<AudioStreamWav> generate(int track, double seconds, bool drop_only = false) const;
+	Ref<AudioStreamWAV> generate(int track, double seconds, bool drop_only = false) const;
 };
 }
